@@ -1,5 +1,6 @@
 // Active-high RGB LEDs. D180 means -18.0 dBFS. Also accept v1 bars.
-const int RED = 2, GREEN = 4, BLUE = 5;
+const int RED_1 = 2, GREEN_1 = 4, BLUE_1 = 5;
+const int RED_2 = 18, GREEN_2 = 19, BLUE_2 = 21;
 const int MAX_PWM = 150;
 const unsigned long MIN_COLOR_MS = 200;
 float db = -60, smoothDb = -60, phase = 0, intensity = 0;
@@ -8,7 +9,7 @@ bool fast = false, releasing = false, redPhase = true;
 
 void setup() {
   Serial.begin(115200);
-  const int pins[] = {RED, GREEN, BLUE};
+  const int pins[] = {RED_1, GREEN_1, BLUE_1, RED_2, GREEN_2, BLUE_2};
   for (int pin : pins) {
     pinMode(pin, OUTPUT);
     digitalWrite(pin, LOW);
@@ -41,8 +42,12 @@ void readMeter(unsigned long now) {
 void showColor(float redShare, float brightness) {
   int total = roundf(MAX_PWM * brightness);
   int red = roundf(total * redShare);
-  analogWrite(RED, red);
-  analogWrite(BLUE, total - red);
+  int blue = total - red;
+  // Mirror the two colours through both fades and sharp switches.
+  analogWrite(RED_1, red);
+  analogWrite(BLUE_1, blue);
+  analogWrite(RED_2, blue);
+  analogWrite(BLUE_2, red);
 }
 
 void loop() {
