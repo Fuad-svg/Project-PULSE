@@ -1,4 +1,4 @@
-// Active-high RGB LEDs. D180 means -18.0 dBFS. Also accept v1 bars.
+// Active-high RGB LEDs. D300 starts flashing, D180 starts rapid bursts.
 const int RED_1 = 2, GREEN_1 = 4, BLUE_1 = 5;
 const int RED_2 = 19, GREEN_2 = 18, BLUE_2 = 21;
 const int MAX_PWM = 150;
