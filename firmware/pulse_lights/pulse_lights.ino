@@ -69,6 +69,11 @@ void allLightsOff() {
 
 void showPoliceStep(int mode, int step) {
   allLightsOff();
+  if (mode == 4) {
+    if (step == 0 || step == 2) analogWrite(RED_1, MAX_PWM);
+    if (step == 1 || step == 3) analogWrite(BLUE_2, MAX_PWM);
+    return;
+  }
   if (step == 0) analogWrite(RED_1, MAX_PWM);
   if (step == 2) analogWrite(BLUE_2, MAX_PWM);
   if (mode == 3 && step == 4) analogWrite(RED_1, MAX_PWM);
@@ -97,6 +102,7 @@ void loop() {
   if (smoothDb >= -45) requestedMode = 1;
   if (smoothDb >= -30) requestedMode = 2;
   if (smoothDb >= -18) requestedMode = 3;
+  if (smoothDb >= -8) requestedMode = 4;
   if (requestedMode != lightMode) {
     lightMode = requestedMode;
     flashStep = 0;
@@ -120,14 +126,21 @@ void loop() {
       duration = flashStep % 2 == 0
           ? 230 - roundf(80 * drive)
           : 55 - roundf(10 * drive);
-    } else {
-      // Rapid repeated bursts from -18 to 0 dBFS.
-      drive = constrain((smoothDb + 18) / 18, 0.0f, 1.0f);
+    } else if (lightMode == 3) {
+      // Double red-blue bursts from -18 to -8 dBFS.
+      drive = constrain((smoothDb + 18) / 10, 0.0f, 1.0f);
       duration = flashStep % 2 == 0
-          ? 150 - roundf(65 * drive)
+          ? 150 - roundf(40 * drive)
           : (flashStep == 7 ? 90 - roundf(15 * drive)
-                            : 50 - roundf(15 * drive));
+                            : 50 - roundf(10 * drive));
       stepCount = 8;
+    } else {
+      // High-speed red-blue chase from -8 to 0 dBFS.
+      drive = constrain((smoothDb + 8) / 8, 0.0f, 1.0f);
+      duration = flashStep == 4
+          ? 180 - roundf(20 * drive)
+          : 115 - roundf(30 * drive);
+      stepCount = 5;
     }
 
     if (now - flashStarted >= duration) {
