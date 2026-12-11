@@ -54,7 +54,9 @@ def main():
                 db = max(-60, 20 * math.log10(max(level, 0.001)))
                 bars = min(30, round((db + 60) / 2))
                 if board is not None:
-                    board.write(f"{bars}\n".encode("ascii"))
+                    # D180 represents -18.0 dBFS, matching the displayed precision.
+                    attenuation = round(-min(db, 0.0) * 10)
+                    board.write(f"D{attenuation}\n".encode("ascii"))
                 print(f"\rBass 40-200 Hz [{('#' * bars):30}] {db:5.1f} dBFS",
                       end="", flush=True)
 
