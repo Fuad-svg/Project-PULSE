@@ -1,9 +1,10 @@
-// Active-high RGB outputs. USB messages are bass levels 0..30, one per line.
+// Active-high RGB LEDs. D180 means -18.0 dBFS. Also accept v1 bars.
 const int RED = 2, GREEN = 4, BLUE = 5;
-int level = 0, value = 0, digits = 0;
-bool invalid = false, fast = false, redPhase = true;
-unsigned long received = 0, switched = 0, updated = 0;
-float energy = 0;
+const int MAX_PWM = 150;
+const unsigned long MIN_COLOR_MS = 200;
+float db = -60, smoothDb = -60, phase = 0, intensity = 0;
+unsigned long received = 0, updated = 0, switched = 0, belowSince = 0;
+bool fast = false, releasing = false, redPhase = true;
 
 void setup() {
   Serial.begin(115200);
@@ -14,37 +15,91 @@ void setup() {
   }
 }
 
-void loop() {
-  unsigned long now = millis();
+void readMeter(unsigned long now) {
+  static int value = 0, digits = 0;
+  static bool precise = false, invalid = false;
   while (Serial.available()) {
     int ch = Serial.read();
     if (ch == '\n') {
-      if (!invalid && digits > 0 && value <= 30) {
-        level = value;
+      if (!invalid && digits && value <= (precise ? 600 : 30)) {
+        db = precise ? -value / 10.0f : 2 * value - 60;
         received = now;
       }
       digits = value = 0;
-      invalid = false;
-    } else if (ch >= '0' && ch <= '9' && digits < 2) {
-      value = 10 * value + ch - '0';
+      precise = invalid = false;
+    } else if (ch == 'D' && !digits && !precise) {
+      precise = true;
+    } else if (ch >= '0' && ch <= '9' && digits < 3) {
+      value = value * 10 + ch - '0';
       digits++;
     } else {
       invalid = true;
     }
   }
+}
 
+void showColor(float redShare, float brightness) {
+  int total = roundf(MAX_PWM * brightness);
+  int red = roundf(total * redShare);
+  analogWrite(RED, red);
+  analogWrite(BLUE, total - red);
+}
+
+void loop() {
+  unsigned long now = millis();
+  readMeter(now);
   unsigned long dt = now - updated;
-  if (dt < 10) return;
+  if (dt < 5) return;
   updated = now;
-  if (now - received > 500) level = 0;
-  energy += (level - energy) * (1.0f - expf(-static_cast<float>(dt) / 1800.0f));
-  if (energy >= 19) fast = true;
-  if (energy <= 15) fast = false;
-  if (now - switched >= (fast ? 200UL : 800UL)) {
-    redPhase = !redPhase;
-    switched = now;
+  if (now - received >= 500) db = -60;
+  if (db < -50) {
+    fast = releasing = false;
+    intensity = 0;
+    smoothDb = -50;
+    showColor(0, 0);
+    return;
   }
-  int brightness = 255 * level * level / 900;
-  analogWrite(RED, redPhase ? brightness : 0);
-  analogWrite(BLUE, redPhase ? 0 : brightness);
+
+  smoothDb += (db - smoothDb) * dt / (130.0f + dt);
+  if (!fast && db >= -18) {
+    fast = true;
+    switched = now;
+    redPhase = phase < 0.25f || phase >= 0.75f;
+  }
+  if (fast) {
+    if (db >= -21) {
+      releasing = false;
+    } else if (!releasing) {
+      belowSince = now;
+      releasing = true;
+    } else if (now - belowSince >= 300) {
+      fast = releasing = false;
+      intensity = 1;
+    }
+    if (fast) {
+      // 300 ms at -18 dBFS, 200 ms at -8 dBFS and louder.
+      float drive = constrain((smoothDb + 18) / 10, 0.0f, 1.0f);
+      unsigned long interval = MIN_COLOR_MS + roundf(100 * (1 - drive));
+      if (now - switched >= interval) {
+        redPhase = !redPhase;
+        switched = now;
+      }
+      phase = redPhase ? 0.0f : 0.5f;
+      showColor(redPhase ? 1 : 0, 1);
+      return;
+    }
+  }
+
+  // Accumulate phase so changing speed never jumps to another color.
+  float fade = constrain((smoothDb + 50) / 18, 0.0f, 1.0f);
+  float pulse = constrain((smoothDb + 32) / 14, 0.0f, 1.0f);
+  float cycleMs = 4000 - 2400 * fade - 900 * pulse;
+  phase += dt / cycleMs;
+  phase -= floorf(phase);
+  float redShare = 0.5f + 0.5f * cosf(6.2831853f * phase);
+  float hit = constrain((db + 32) / 14, 0.0f, 1.0f);
+  float target = 0.12f + 0.33f * fade + 0.55f * hit;
+  float response = target > intensity ? 30 : 160;
+  intensity += (target - intensity) * dt / (response + dt);
+  showColor(redShare, intensity);
 }
