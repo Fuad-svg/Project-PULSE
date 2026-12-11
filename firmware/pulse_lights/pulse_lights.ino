@@ -5,7 +5,9 @@ const int MAX_PWM = 150;
 const unsigned long MIN_COLOR_MS = 200;
 float db = -60, smoothDb = -60, phase = 0, intensity = 0;
 unsigned long received = 0, updated = 0, switched = 0, belowSince = 0;
-bool fast = false, releasing = false, redPhase = true;
+bool fast = false, releasing = false;
+int flashStep = 0;
+unsigned long flashStarted = 0;
 
 void setup() {
   Serial.begin(115200);
@@ -57,6 +59,21 @@ void readMeter(unsigned long now) {
   }
 }
 
+void allLightsOff() {
+  analogWrite(RED_1, 0);
+  analogWrite(BLUE_1, 0);
+  analogWrite(RED_2, 0);
+  analogWrite(BLUE_2, 0);
+}
+
+void showPoliceStep(int step) {
+  allLightsOff();
+  if (step == 0) analogWrite(RED_1, MAX_PWM);
+  if (step == 2) analogWrite(BLUE_2, MAX_PWM);
+  if (step == 4) analogWrite(BLUE_1, MAX_PWM);
+  if (step == 6) analogWrite(RED_2, MAX_PWM);
+}
+
 void showColor(float redShare, float brightness) {
   int total = roundf(MAX_PWM * brightness);
   int red = roundf(total * redShare);
@@ -79,15 +96,15 @@ void loop() {
     fast = releasing = false;
     intensity = 0;
     smoothDb = -50;
-    showColor(0, 0);
+    allLightsOff();
     return;
   }
 
   smoothDb += (db - smoothDb) * dt / (130.0f + dt);
   if (!fast && db >= -18) {
     fast = true;
-    switched = now;
-    redPhase = phase < 0.25f || phase >= 0.75f;
+    flashStarted = now;
+    flashStep = 0;
   }
   if (fast) {
     if (db >= -21) {
@@ -100,15 +117,15 @@ void loop() {
       intensity = 1;
     }
     if (fast) {
-      // 300 ms at -18 dBFS, 200 ms at -8 dBFS and louder.
+      // Alternating single-color bursts with a short dark gap.
       float drive = constrain((smoothDb + 18) / 10, 0.0f, 1.0f);
-      unsigned long interval = MIN_COLOR_MS + roundf(100 * (1 - drive));
-      if (now - switched >= interval) {
-        redPhase = !redPhase;
-        switched = now;
+      unsigned long onMs = 220 - roundf(50 * drive);
+      unsigned long duration = flashStep % 2 == 0 ? onMs : 55;
+      if (now - flashStarted >= duration) {
+        flashStep = (flashStep + 1) % 8;
+        flashStarted = now;
       }
-      phase = redPhase ? 0.0f : 0.5f;
-      showColor(redPhase ? 1 : 0, 1);
+      showPoliceStep(flashStep);
       return;
     }
   }
