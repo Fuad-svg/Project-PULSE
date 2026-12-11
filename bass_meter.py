@@ -19,6 +19,16 @@ def bass_rms(samples, rate):
     return math.sqrt(2 * power.sum(axis=0).mean() / (frames * (window @ window)))
 
 
+def lighting_mode(level):
+    if level >= -18:
+        return "RAPID"
+    if level >= -30:
+        return "FLASH"
+    if level >= -45:
+        return "PULSE"
+    return "FADE"
+
+
 class Lighting:
     """Drive the existing ESP32 fast mode while preserving the raw bass gauge."""
 
@@ -32,7 +42,7 @@ class Lighting:
     def update(self, bass, mix, now, seconds):
         if mix < -50:
             self.__init__()
-            return -60, "SLOW"
+            return -60, "FADE"
 
         if self.average is None:
             self.average = mix
@@ -54,8 +64,8 @@ class Lighting:
             self.fast_until = max(self.fast_until, now + 0.35)
         if now < self.fast_until:
             # Send a lighting level in the fast range even on quieter beats.
-            return max(bass, min(0, max(-30, mix + 9))), "FLICKER"
-        return bass, "FADE" if bass < -30 else "FLASH"
+            return max(bass, min(0, max(-30, mix + 9)))
+        return bass
 
 
 def main():
@@ -99,7 +109,8 @@ def main():
                     time.sleep(0.03)
                 db = max(-60, 20 * math.log10(max(level, 0.001)))
                 bars = min(30, round((db + 60) / 2))
-                drive, mode = lighting.update(db, mix, time.monotonic(), frames / rate)
+                drive = lighting.update(db, mix, time.monotonic(), frames / rate)
+                mode = lighting_mode(drive)
                 if board is not None:
                     # D300 starts alternating flashes. D180 starts the rapid burst pattern.
                     attenuation = round(-min(drive, 0.0) * 10)
