@@ -1,5 +1,7 @@
 """Windows playback bass meter. Install numpy and PyAudioWPatch, then run this file."""
 
+import argparse
+from contextlib import nullcontext
 import math
 import time
 
@@ -20,7 +22,14 @@ def bass_rms(samples, rate):
 def main():
     import pyaudiowpatch as audio
 
-    with audio.PyAudio() as host:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--port", help="ESP32 serial port, for example COM4")
+    args = parser.parse_args()
+    connection = nullcontext(None)
+    if args.port:
+        import serial
+        connection = serial.Serial(args.port, 115200, write_timeout=1)
+    with connection as board, audio.PyAudio() as host:
         device = host.get_default_wasapi_loopback()
         rate = int(device["defaultSampleRate"])
         channels = device["maxInputChannels"]
@@ -44,6 +53,8 @@ def main():
                     time.sleep(0.03)
                 db = max(-60, 20 * math.log10(max(level, 0.001)))
                 bars = min(30, round((db + 60) / 2))
+                if board is not None:
+                    board.write(f"{bars}\n".encode("ascii"))
                 print(f"\rBass 40-200 Hz [{('#' * bars):30}] {db:5.1f} dBFS",
                       end="", flush=True)
 
