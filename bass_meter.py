@@ -67,12 +67,16 @@ def main():
     connection = nullcontext(None)
     if args.port:
         import serial
-        connection = serial.Serial(args.port, 115200, write_timeout=1)
+        try:
+            connection = serial.Serial(args.port, 115200, write_timeout=1)
+        except serial.SerialException as error:
+            raise SystemExit(f"Cannot open {args.port}. Close other meters and Serial Monitor. {error}")
     with connection as board, audio.PyAudio() as host:
         device = host.get_default_wasapi_loopback()
         rate = int(device["defaultSampleRate"])
         channels = device["maxInputChannels"]
         frames = 4096
+        print(f"USB output: {args.port or 'OFF (use --port COM5 to enable lights)'}")
         print(f"Listening to {device['name']} | Ctrl+C to stop")
         with host.open(format=audio.paFloat32, channels=channels, rate=rate,
                        input=True, input_device_index=device["index"],
@@ -99,7 +103,10 @@ def main():
                 if board is not None:
                     # D180 requests the firmware's -18 dBFS fast threshold.
                     attenuation = round(-min(drive, 0.0) * 10)
-                    board.write(f"D{attenuation}\n".encode("ascii"))
+                    # Older sketches only read bars. Send the precise value last
+                    # so newer sketches use it for the same lighting update.
+                    legacy = min(30, int((min(drive, 0) + 60) / 2))
+                    board.write(f"{legacy}\nD{attenuation}\n".encode("ascii"))
                 print(f"\rBass 40-200 Hz [{('#' * bars):30}] {db:5.1f} dBFS  {mode:4}",
                       end="", flush=True)
 
