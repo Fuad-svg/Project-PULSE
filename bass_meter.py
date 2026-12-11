@@ -20,8 +20,10 @@ def bass_rms(samples, rate):
 
 
 def lighting_mode(level):
+    if level >= -8:
+        return "CHASE"
     if level >= -18:
-        return "RAPID"
+        return "DOUBLE"
     if level >= -30:
         return "FLASH"
     if level >= -45:
@@ -42,7 +44,7 @@ class Lighting:
     def update(self, bass, mix, now, seconds):
         if mix < -50:
             self.__init__()
-            return -60, "FADE"
+            return -60
 
         if self.average is None:
             self.average = mix
@@ -50,6 +52,7 @@ class Lighting:
         rise = mix - self.average
         self.average += (1 - math.exp(-seconds / 6)) * rise
 
+        activity = max(bass, mix)
         attack = max(mix - self.previous_mix, bass - self.previous_bass)
         self.previous_mix = mix
         self.previous_bass = bass
@@ -60,12 +63,12 @@ class Lighting:
 
         if mix >= -32 and rise >= 5:
             self.fast_until = now + 0.85
-        if bass >= -18:
+        if activity >= -18:
             self.fast_until = max(self.fast_until, now + 0.35)
         if now < self.fast_until:
             # Send a lighting level in the fast range even on quieter beats.
-            return max(bass, min(0, max(-30, mix + 9)))
-        return bass
+            return max(activity, min(0, mix + 9))
+        return activity
 
 
 def main():
@@ -112,7 +115,7 @@ def main():
                 drive = lighting.update(db, mix, time.monotonic(), frames / rate)
                 mode = lighting_mode(drive)
                 if board is not None:
-                    # D300 starts alternating flashes. D180 starts the rapid burst pattern.
+                    # D450 starts pulses. D300 starts flashes, D180 double bursts, D80 chase.
                     attenuation = round(-min(drive, 0.0) * 10)
                     # Older sketches only read bars. Send the precise value last
                     # so newer sketches use it for the same lighting update.
