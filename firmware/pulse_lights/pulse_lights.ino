@@ -2,9 +2,9 @@
 const int RED_1 = 2, GREEN_1 = 4, BLUE_1 = 5;
 const int RED_2 = 19, GREEN_2 = 18, BLUE_2 = 21;
 const int MAX_PWM = 150;
-float db = -60, smoothDb = -60, phase = 0, intensity = 0;
+float db = -60, smoothDb = -60, phase = 0;
 unsigned long received = 0, updated = 0, belowSince = 0;
-bool fast = false, releasing = false;
+bool fast = false, releasing = false, highPattern = false;
 int flashStep = 0;
 unsigned long flashStarted = 0;
 
@@ -65,12 +65,15 @@ void allLightsOff() {
   analogWrite(BLUE_2, 0);
 }
 
-void showPoliceStep(int step) {
+void showPoliceStep(int step, bool rapidPattern) {
   allLightsOff();
-  if (step == 0) analogWrite(RED_1, MAX_PWM);
-  if (step == 2) analogWrite(BLUE_2, MAX_PWM);
-  if (step == 4) analogWrite(BLUE_1, MAX_PWM);
-  if (step == 6) analogWrite(RED_2, MAX_PWM);
+  if (!rapidPattern) {
+    if (step == 0) analogWrite(RED_1, MAX_PWM);
+    if (step == 2) analogWrite(BLUE_2, MAX_PWM);
+  } else {
+    if (step == 0 || step == 4) analogWrite(RED_1, MAX_PWM);
+    if (step == 2 || step == 6) analogWrite(BLUE_2, MAX_PWM);
+  }
 }
 
 void showColor(float redShare, float brightness) {
@@ -91,54 +94,67 @@ void loop() {
   if (dt < 5) return;
   updated = now;
   if (now - received >= 500) db = -60;
-  if (db < -50) {
-    fast = releasing = false;
-    intensity = 0;
-    smoothDb = -50;
-    allLightsOff();
-    return;
-  }
-
   smoothDb += (db - smoothDb) * dt / (130.0f + dt);
-  if (!fast && db >= -18) {
+  if (!fast && db >= -30) {
     fast = true;
+    releasing = false;
+    highPattern = smoothDb >= -18;
     flashStarted = now;
     flashStep = 0;
   }
   if (fast) {
-    if (db >= -21) {
+    if (db >= -33) {
       releasing = false;
     } else if (!releasing) {
       belowSince = now;
       releasing = true;
     } else if (now - belowSince >= 300) {
       fast = releasing = false;
-      intensity = 1;
     }
     if (fast) {
-      // Alternating single-color bursts with a short dark gap.
-      float drive = constrain((smoothDb + 18) / 10, 0.0f, 1.0f);
-      unsigned long onMs = 220 - roundf(50 * drive);
-      unsigned long duration = flashStep % 2 == 0 ? onMs : 55;
-      if (now - flashStarted >= duration) {
-        flashStep = (flashStep + 1) % 8;
+      bool rapidNow = highPattern
+          ? smoothDb > -20
+          : smoothDb >= -18;
+      if (rapidNow != highPattern) {
+        highPattern = rapidNow;
+        flashStep = 0;
         flashStarted = now;
       }
-      showPoliceStep(flashStep);
+
+      float drive = highPattern
+          ? constrain((smoothDb + 18) / 18, 0.0f, 1.0f)
+          : constrain((smoothDb + 30) / 12, 0.0f, 1.0f);
+      unsigned long duration;
+      int stepCount;
+      if (highPattern) {
+        // Rapid four-burst red-blue sequence, followed by a longer dark beat.
+        duration = flashStep % 2 == 0
+            ? 150 - roundf(65 * drive)
+            : (flashStep == 7 ? 90 - roundf(15 * drive)
+                              : 50 - roundf(15 * drive));
+        stepCount = 8;
+      } else {
+        // Alternating red and blue flashes with a short dark interval.
+        duration = flashStep % 2 == 0
+            ? 220 - roundf(70 * drive)
+            : 55 - roundf(10 * drive);
+        stepCount = 4;
+      }
+      if (now - flashStarted >= duration) {
+        flashStep = (flashStep + 1) % stepCount;
+        flashStarted = now;
+      }
+      showPoliceStep(flashStep, highPattern);
       return;
     }
   }
 
-  // Accumulate phase so changing speed never jumps to another color.
-  float fade = constrain((smoothDb + 50) / 18, 0.0f, 1.0f);
-  float pulse = constrain((smoothDb + 32) / 14, 0.0f, 1.0f);
-  float cycleMs = 4000 - 2400 * fade - 900 * pulse;
+  // Fade slowly at low levels and accelerate as the music approaches -30 dBFS.
+  float activity = constrain((smoothDb + 60) / 30, 0.0f, 1.0f);
+  float cycleMs = 5000 - 2500 * activity;
   phase += dt / cycleMs;
   phase -= floorf(phase);
   float redShare = 0.5f + 0.5f * cosf(6.2831853f * phase);
-  float hit = constrain((db + 32) / 14, 0.0f, 1.0f);
-  float target = 0.12f + 0.33f * fade + 0.55f * hit;
-  float response = target > intensity ? 30 : 160;
-  intensity += (target - intensity) * dt / (response + dt);
-  showColor(redShare, intensity);
+  float brightness = 0.18f + 0.35f * activity;
+  showColor(redShare, brightness);
 }
