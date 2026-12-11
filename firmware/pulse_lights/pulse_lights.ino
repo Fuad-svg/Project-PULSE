@@ -60,8 +60,10 @@ void readMeter(unsigned long now) {
 
 void allLightsOff() {
   analogWrite(RED_1, 0);
+  analogWrite(GREEN_1, 0);
   analogWrite(BLUE_1, 0);
   analogWrite(RED_2, 0);
+  analogWrite(GREEN_2, 0);
   analogWrite(BLUE_2, 0);
 }
 
@@ -74,14 +76,12 @@ void showPoliceStep(int mode, int step) {
 }
 
 void showColor(float redShare, float brightness) {
-  int total = roundf(MAX_PWM * brightness);
-  int red = roundf(total * redShare);
-  int blue = total - red;
-  // Mirror the two colours through both fades and sharp switches.
-  analogWrite(RED_1, red);
-  analogWrite(BLUE_1, blue);
-  analogWrite(RED_2, blue);
-  analogWrite(BLUE_2, red);
+  // LED 1 stays red and LED 2 stays blue. Only one colour channel is active.
+  allLightsOff();
+  float redLevel = constrain((redShare - 0.5f) * 2.0f, 0.0f, 1.0f);
+  float blueLevel = constrain((0.5f - redShare) * 2.0f, 0.0f, 1.0f);
+  analogWrite(RED_1, roundf(MAX_PWM * brightness * redLevel));
+  analogWrite(BLUE_2, roundf(MAX_PWM * brightness * blueLevel));
 }
 
 void loop() {
