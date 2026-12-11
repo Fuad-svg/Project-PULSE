@@ -1,10 +1,10 @@
-// Active-high RGB LEDs. D300 starts flashing, D180 starts rapid bursts.
+// Four dBFS-controlled light patterns, from a slow fade to rapid bursts.
 const int RED_1 = 2, GREEN_1 = 4, BLUE_1 = 5;
 const int RED_2 = 19, GREEN_2 = 18, BLUE_2 = 21;
 const int MAX_PWM = 150;
 float db = -60, smoothDb = -60, phase = 0;
 unsigned long received = 0, updated = 0, belowSince = 0;
-bool fast = false, releasing = false, highPattern = false;
+int lightMode = 0;
 int flashStep = 0;
 unsigned long flashStarted = 0;
 
@@ -65,15 +65,12 @@ void allLightsOff() {
   analogWrite(BLUE_2, 0);
 }
 
-void showPoliceStep(int step, bool rapidPattern) {
+void showPoliceStep(int mode, int step) {
   allLightsOff();
-  if (!rapidPattern) {
-    if (step == 0) analogWrite(RED_1, MAX_PWM);
-    if (step == 2) analogWrite(BLUE_2, MAX_PWM);
-  } else {
-    if (step == 0 || step == 4) analogWrite(RED_1, MAX_PWM);
-    if (step == 2 || step == 6) analogWrite(BLUE_2, MAX_PWM);
-  }
+  if (step == 0) analogWrite(RED_1, MAX_PWM);
+  if (step == 2) analogWrite(BLUE_2, MAX_PWM);
+  if (mode == 3 && step == 4) analogWrite(RED_1, MAX_PWM);
+  if (mode == 3 && step == 6) analogWrite(BLUE_2, MAX_PWM);
 }
 
 void showColor(float redShare, float brightness) {
@@ -95,66 +92,58 @@ void loop() {
   updated = now;
   if (now - received >= 500) db = -60;
   smoothDb += (db - smoothDb) * dt / (130.0f + dt);
-  if (!fast && db >= -30) {
-    fast = true;
-    releasing = false;
-    highPattern = smoothDb >= -18;
-    flashStarted = now;
+
+  int requestedMode = 0;
+  if (smoothDb >= -45) requestedMode = 1;
+  if (smoothDb >= -30) requestedMode = 2;
+  if (smoothDb >= -18) requestedMode = 3;
+  if (requestedMode != lightMode) {
+    lightMode = requestedMode;
     flashStep = 0;
-  }
-  if (fast) {
-    if (db >= -33) {
-      releasing = false;
-    } else if (!releasing) {
-      belowSince = now;
-      releasing = true;
-    } else if (now - belowSince >= 300) {
-      fast = releasing = false;
-    }
-    if (fast) {
-      bool rapidNow = highPattern
-          ? smoothDb > -20
-          : smoothDb >= -18;
-      if (rapidNow != highPattern) {
-        highPattern = rapidNow;
-        flashStep = 0;
-        flashStarted = now;
-      }
-
-      float drive = highPattern
-          ? constrain((smoothDb + 18) / 18, 0.0f, 1.0f)
-          : constrain((smoothDb + 30) / 12, 0.0f, 1.0f);
-      unsigned long duration;
-      int stepCount;
-      if (highPattern) {
-        // Rapid four-burst red-blue sequence, followed by a longer dark beat.
-        duration = flashStep % 2 == 0
-            ? 150 - roundf(65 * drive)
-            : (flashStep == 7 ? 90 - roundf(15 * drive)
-                              : 50 - roundf(15 * drive));
-        stepCount = 8;
-      } else {
-        // Alternating red and blue flashes with a short dark interval.
-        duration = flashStep % 2 == 0
-            ? 220 - roundf(70 * drive)
-            : 55 - roundf(10 * drive);
-        stepCount = 4;
-      }
-      if (now - flashStarted >= duration) {
-        flashStep = (flashStep + 1) % stepCount;
-        flashStarted = now;
-      }
-      showPoliceStep(flashStep, highPattern);
-      return;
-    }
+    flashStarted = now;
   }
 
-  // Fade slowly at low levels and accelerate as the music approaches -30 dBFS.
-  float activity = constrain((smoothDb + 60) / 30, 0.0f, 1.0f);
-  float cycleMs = 5000 - 2500 * activity;
+  if (lightMode > 0) {
+    float drive;
+    unsigned long duration;
+    int stepCount = 4;
+
+    if (lightMode == 1) {
+      // Slow alternating red and blue flashes from -45 to -30 dBFS.
+      drive = constrain((smoothDb + 45) / 15, 0.0f, 1.0f);
+      duration = flashStep % 2 == 0
+          ? 360 - roundf(90 * drive)
+          : (flashStep == 3 ? 200 : 120);
+    } else if (lightMode == 2) {
+      // Faster alternating flashes from -30 to -18 dBFS.
+      drive = constrain((smoothDb + 30) / 12, 0.0f, 1.0f);
+      duration = flashStep % 2 == 0
+          ? 230 - roundf(80 * drive)
+          : 55 - roundf(10 * drive);
+    } else {
+      // Rapid repeated bursts from -18 to 0 dBFS.
+      drive = constrain((smoothDb + 18) / 18, 0.0f, 1.0f);
+      duration = flashStep % 2 == 0
+          ? 150 - roundf(65 * drive)
+          : (flashStep == 7 ? 90 - roundf(15 * drive)
+                            : 50 - roundf(15 * drive));
+      stepCount = 8;
+    }
+
+    if (now - flashStarted >= duration) {
+      flashStep = (flashStep + 1) % stepCount;
+      flashStarted = now;
+    }
+    showPoliceStep(lightMode, flashStep);
+    return;
+  }
+
+  // At -60 dBFS the LEDs still fade slowly between red and blue.
+  float activity = constrain((smoothDb + 60) / 15, 0.0f, 1.0f);
+  float cycleMs = 6000 - 3000 * activity;
   phase += dt / cycleMs;
   phase -= floorf(phase);
   float redShare = 0.5f + 0.5f * cosf(6.2831853f * phase);
-  float brightness = 0.18f + 0.35f * activity;
+  float brightness = 0.20f + 0.32f * activity;
   showColor(redShare, brightness);
 }
