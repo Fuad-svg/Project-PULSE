@@ -101,7 +101,7 @@ def main():
                 bars = min(30, round((db + 60) / 2))
                 drive, mode = lighting.update(db, mix, time.monotonic(), frames / rate)
                 if board is not None:
-                    # D180 requests the firmware's -18 dBFS fast threshold.
+                    # D300 starts alternating flashes. D180 starts the rapid burst pattern.
                     attenuation = round(-min(drive, 0.0) * 10)
                     # Older sketches only read bars. Send the precise value last
                     # so newer sketches use it for the same lighting update.
