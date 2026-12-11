@@ -32,7 +32,7 @@ class Lighting:
     def update(self, bass, mix, now, seconds):
         if mix < -50:
             self.__init__()
-            return -60, "OFF"
+            return -60, "SLOW"
 
         if self.average is None:
             self.average = mix
@@ -54,8 +54,8 @@ class Lighting:
             self.fast_until = max(self.fast_until, now + 0.35)
         if now < self.fast_until:
             # Send a lighting level in the fast range even on quieter beats.
-            return max(bass, min(-8, max(-16, mix + 9))), "FAST"
-        return bass, "BASS"
+            return max(bass, min(0, max(-30, mix + 9))), "FLICKER"
+        return bass, "FADE" if bass < -30 else "FLASH"
 
 
 def main():
