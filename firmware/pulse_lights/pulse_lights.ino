@@ -70,23 +70,37 @@ void allLightsOff() {
 void showPoliceStep(int mode, int step) {
   allLightsOff();
   if (mode == 4) {
-    if (step == 0 || step == 2) analogWrite(RED_1, MAX_PWM);
-    if (step == 1 || step == 3) analogWrite(BLUE_2, MAX_PWM);
+    if (step == 0 || step == 2) {
+      analogWrite(RED_1, MAX_PWM);
+      analogWrite(RED_2, MAX_PWM);
+    }
+    if (step == 1 || step == 3) {
+      analogWrite(BLUE_1, MAX_PWM);
+      analogWrite(BLUE_2, MAX_PWM);
+    }
     return;
   }
-  if (step == 0) analogWrite(RED_1, MAX_PWM);
-  if (step == 2) analogWrite(BLUE_2, MAX_PWM);
-  if (mode == 3 && step == 4) analogWrite(RED_1, MAX_PWM);
-  if (mode == 3 && step == 6) analogWrite(BLUE_2, MAX_PWM);
+  if (step == 0 || (mode == 3 && step == 4)) {
+    analogWrite(RED_1, MAX_PWM);
+    analogWrite(RED_2, MAX_PWM);
+  }
+  if (step == 2 || (mode == 3 && step == 6)) {
+    analogWrite(BLUE_1, MAX_PWM);
+    analogWrite(BLUE_2, MAX_PWM);
+  }
 }
 
 void showColor(float redShare, float brightness) {
-  // LED 1 stays red and LED 2 stays blue. Only one colour channel is active.
+  // Both LEDs share each colour and fade together between red and blue.
   allLightsOff();
   float redLevel = constrain((redShare - 0.5f) * 2.0f, 0.0f, 1.0f);
   float blueLevel = constrain((0.5f - redShare) * 2.0f, 0.0f, 1.0f);
-  analogWrite(RED_1, roundf(MAX_PWM * brightness * redLevel));
-  analogWrite(BLUE_2, roundf(MAX_PWM * brightness * blueLevel));
+  int red = roundf(MAX_PWM * brightness * redLevel);
+  int blue = roundf(MAX_PWM * brightness * blueLevel);
+  analogWrite(RED_1, red);
+  analogWrite(RED_2, red);
+  analogWrite(BLUE_1, blue);
+  analogWrite(BLUE_2, blue);
 }
 
 void loop() {
