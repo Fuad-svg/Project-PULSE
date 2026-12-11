@@ -100,9 +100,9 @@ void loop() {
 
   int requestedMode = 0;
   if (smoothDb >= -45) requestedMode = 1;
-  if (smoothDb >= -30) requestedMode = 2;
-  if (smoothDb >= -18) requestedMode = 3;
-  if (smoothDb >= -8) requestedMode = 4;
+  if (smoothDb >= -36) requestedMode = 2;
+  if (smoothDb >= -30) requestedMode = 3;
+  if (smoothDb >= -18) requestedMode = 4;
   if (requestedMode != lightMode) {
     lightMode = requestedMode;
     flashStep = 0;
@@ -121,25 +121,25 @@ void loop() {
           ? 360 - roundf(90 * drive)
           : (flashStep == 3 ? 200 : 120);
     } else if (lightMode == 2) {
-      // Faster alternating flashes from -30 to -18 dBFS.
-      drive = constrain((smoothDb + 30) / 12, 0.0f, 1.0f);
+      // Faster alternating flashes from -36 to -30 dBFS.
+      drive = constrain((smoothDb + 36) / 6, 0.0f, 1.0f);
       duration = flashStep % 2 == 0
-          ? 230 - roundf(80 * drive)
+          ? 220 - roundf(50 * drive)
           : 55 - roundf(10 * drive);
     } else if (lightMode == 3) {
-      // Double red-blue bursts from -18 to -8 dBFS.
-      drive = constrain((smoothDb + 18) / 10, 0.0f, 1.0f);
+      // Double red-blue bursts from -30 to -18 dBFS.
+      drive = constrain((smoothDb + 30) / 12, 0.0f, 1.0f);
       duration = flashStep % 2 == 0
           ? 150 - roundf(40 * drive)
           : (flashStep == 7 ? 90 - roundf(15 * drive)
                             : 50 - roundf(10 * drive));
       stepCount = 8;
     } else {
-      // High-speed red-blue chase from -8 to 0 dBFS.
-      drive = constrain((smoothDb + 8) / 8, 0.0f, 1.0f);
+      // High-speed red-blue chase from -18 to 0 dBFS.
+      drive = constrain((smoothDb + 18) / 18, 0.0f, 1.0f);
       duration = flashStep == 4
-          ? 180 - roundf(20 * drive)
-          : 115 - roundf(30 * drive);
+          ? 180 - roundf(60 * drive)
+          : 115 - roundf(35 * drive);
       stepCount = 5;
     }
 
