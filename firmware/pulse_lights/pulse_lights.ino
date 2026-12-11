@@ -2,9 +2,8 @@
 const int RED_1 = 2, GREEN_1 = 4, BLUE_1 = 5;
 const int RED_2 = 19, GREEN_2 = 18, BLUE_2 = 21;
 const int MAX_PWM = 150;
-const unsigned long MIN_COLOR_MS = 200;
 float db = -60, smoothDb = -60, phase = 0, intensity = 0;
-unsigned long received = 0, updated = 0, switched = 0, belowSince = 0;
+unsigned long received = 0, updated = 0, belowSince = 0;
 bool fast = false, releasing = false;
 int flashStep = 0;
 unsigned long flashStarted = 0;
