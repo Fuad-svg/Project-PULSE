@@ -19,6 +19,45 @@ def bass_rms(samples, rate):
     return math.sqrt(2 * power.sum(axis=0).mean() / (frames * (window @ window)))
 
 
+class Lighting:
+    """Drive the existing ESP32 fast mode while preserving the raw bass gauge."""
+
+    def __init__(self):
+        self.previous_mix = -60
+        self.previous_bass = -60
+        self.last_hit = -math.inf
+        self.fast_until = -math.inf
+        self.average = None
+
+    def update(self, bass, mix, now, seconds):
+        if mix < -50:
+            self.__init__()
+            return -60, "OFF"
+
+        if self.average is None:
+            self.average = mix
+        # Compare the full mix against its recent six-second level.
+        rise = mix - self.average
+        self.average += (1 - math.exp(-seconds / 6)) * rise
+
+        attack = max(mix - self.previous_mix, bass - self.previous_bass)
+        self.previous_mix = mix
+        self.previous_bass = bass
+        if attack >= 4 and mix >= -36 and now - self.last_hit >= 0.16:
+            if now - self.last_hit <= 0.8:
+                self.fast_until = now + 0.85
+            self.last_hit = now
+
+        if mix >= -32 and rise >= 5:
+            self.fast_until = now + 0.85
+        if bass >= -18:
+            self.fast_until = max(self.fast_until, now + 0.35)
+        if now < self.fast_until:
+            # Send a lighting level in the fast range even on quieter beats.
+            return max(bass, min(-8, max(-16, mix + 9))), "FAST"
+        return bass, "BASS"
+
+
 def main():
     import pyaudiowpatch as audio
 
@@ -38,26 +77,30 @@ def main():
         with host.open(format=audio.paFloat32, channels=channels, rate=rate,
                        input=True, input_device_index=device["index"],
                        frames_per_buffer=frames) as stream:
+            lighting = Lighting()
             last_read = time.monotonic()
             while True:
                 if stream.get_read_available() >= frames:
                     raw = stream.read(frames, exception_on_overflow=False)
                     samples = np.frombuffer(raw, np.float32).reshape(-1, channels)
                     level = bass_rms(samples, rate)
+                    mix = 20 * math.log10(max(0.001, math.sqrt(np.mean(samples ** 2))))
                     last_read = time.monotonic()
                 elif time.monotonic() - last_read < 2 * frames / rate:
                     time.sleep(0.01)
                     continue
                 else:
                     level = 0.0
+                    mix = -60
                     time.sleep(0.03)
                 db = max(-60, 20 * math.log10(max(level, 0.001)))
                 bars = min(30, round((db + 60) / 2))
+                drive, mode = lighting.update(db, mix, time.monotonic(), frames / rate)
                 if board is not None:
-                    # D180 represents -18.0 dBFS, matching the displayed precision.
-                    attenuation = round(-min(db, 0.0) * 10)
+                    # D180 requests the firmware's -18 dBFS fast threshold.
+                    attenuation = round(-min(drive, 0.0) * 10)
                     board.write(f"D{attenuation}\n".encode("ascii"))
-                print(f"\rBass 40-200 Hz [{('#' * bars):30}] {db:5.1f} dBFS",
+                print(f"\rBass 40-200 Hz [{('#' * bars):30}] {db:5.1f} dBFS  {mode:4}",
                       end="", flush=True)
 
 
