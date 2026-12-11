@@ -20,11 +20,11 @@ def bass_rms(samples, rate):
 
 
 def lighting_mode(level):
-    if level >= -8:
-        return "CHASE"
     if level >= -18:
-        return "DOUBLE"
+        return "CHASE"
     if level >= -30:
+        return "DOUBLE"
+    if level >= -36:
         return "FLASH"
     if level >= -45:
         return "PULSE"
