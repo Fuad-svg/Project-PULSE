@@ -15,14 +15,23 @@ void setup() {
     digitalWrite(pin, LOW);
   }
 
-  // Identify LED 2 channels in physical GPIO order, independent of the music.
+  // Test each LED 2 wire at full output in both polarities.
+  // Common-cathode LEDs light on HIGH. Common-anode LEDs light on LOW.
   const int testPins[] = {18, 19, 21};
   for (int pin : testPins) {
-    analogWrite(pin, 60);
-    delay(800);
-    analogWrite(pin, 0);
-    delay(150);
+    for (int other : testPins) digitalWrite(other, LOW);
+    digitalWrite(pin, HIGH);
+    delay(700);
+    digitalWrite(pin, LOW);
+    delay(200);
+
+    for (int other : testPins) digitalWrite(other, HIGH);
+    digitalWrite(pin, LOW);
+    delay(700);
+    digitalWrite(pin, HIGH);
+    delay(200);
   }
+  for (int pin : testPins) digitalWrite(pin, LOW);
 }
 
 void readMeter(unsigned long now) {
